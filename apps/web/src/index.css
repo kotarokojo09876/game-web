@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+:root {
+  --erc-navy: #0B1021;
+  --erc-blue: #2563EB;
+  --erc-cyan: #06B6D4;
+  --erc-purple: #9333EA;
+  --erc-gold: #F59E0B;
+  --erc-graphite: #111827;
+  --erc-red: #EF4444;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

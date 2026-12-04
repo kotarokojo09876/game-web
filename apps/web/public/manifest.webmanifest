@@ -1,0 +1,17 @@
+{
+  "name": "Edu Racing Championship",
+  "short_name": "EduRacing",
+  "description": "One Game. All Subjects. Endless Learning.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1021",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
