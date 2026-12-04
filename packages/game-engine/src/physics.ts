@@ -138,3 +138,83 @@ export function stepVehiclePhysics(
     autopilotSafe: state.autopilotSafe
   };
 }
+
+export interface BarrierConstraintResult {
+  state: VehiclePhysicsState;
+  hitBarrier: boolean;
+}
+
+/**
+ * Keeps a vehicle inside the track barrier corridor and applies bounce/speed loss on impact.
+ */
+export function constrainToTrackBarrier(
+  state: VehiclePhysicsState,
+  centerX: number,
+  centerZ: number,
+  nx: number,
+  nz: number,
+  lateralOffset: number,
+  barrierHalfWidth: number
+): BarrierConstraintResult {
+  const maxOffset = Math.max(1, barrierHalfWidth - 1.2);
+  if (Math.abs(lateralOffset) <= maxOffset) {
+    return { state, hitBarrier: false };
+  }
+
+  const clampedOffset = Math.sign(lateralOffset) * maxOffset;
+  return {
+    hitBarrier: true,
+    state: {
+      ...state,
+      position: {
+        x: centerX + nx * clampedOffset,
+        y: state.position.y,
+        z: centerZ + nz * clampedOffset
+      },
+      speed: state.speed * 0.65,
+      lateralVelocity: -state.lateralVelocity * 0.35
+    }
+  };
+}
+
+/**
+ * Resolves pairwise vehicle-to-vehicle circle collisions (radius ~1.6m) without tunneling.
+ */
+export function resolveVehicleCollisions(
+  states: VehiclePhysicsState[],
+  collisionRadius = 1.65
+): Array<{ indexA: number; indexB: number }> {
+  const impacts: Array<{ indexA: number; indexB: number }> = [];
+  const minDist = collisionRadius * 2;
+  const minDistSq = minDist * minDist;
+
+  for (let i = 0; i < states.length; i++) {
+    for (let j = i + 1; j < states.length; j++) {
+      const a = states[i]!;
+      const b = states[j]!;
+      const dx = b.position.x - a.position.x;
+      const dz = b.position.z - a.position.z;
+      const distSq = dx * dx + dz * dz;
+
+      if (distSq < minDistSq) {
+        const dist = Math.sqrt(distSq) || 0.01;
+        const overlap = (minDist - dist) * 0.5;
+        const nx = dx / dist;
+        const nz = dz / dist;
+
+        a.position.x -= nx * overlap;
+        a.position.z -= nz * overlap;
+        b.position.x += nx * overlap;
+        b.position.z += nz * overlap;
+
+        // Slight momentum exchange
+        const avgSpeed = (a.speed + b.speed) * 0.5;
+        a.speed = a.speed * 0.7 + avgSpeed * 0.25;
+        b.speed = b.speed * 0.7 + avgSpeed * 0.25;
+        impacts.push({ indexA: i, indexB: j });
+      }
+    }
+  }
+
+  return impacts;
+}

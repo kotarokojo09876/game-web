@@ -5,10 +5,10 @@
 | Phase | Name | Status | Summary |
 |---|---|---|---|
 | **Phase 01** | **Project Foundation** | **COMPLETED** | Monorepo (`apps/web`, `apps/server`, `packages/shared`, `packages/game-engine`, `packages/question-engine`), `MASTER_SPEC.md`, `ARCHITECTURE.md`, PostgreSQL/Supabase schema & RLS migration (`001_initial_schema.sql`), initial vehicle/track/level/subject & 30-item Conditional Sentences seeds, Express + Socket.IO server foundation, React + Vite + Tailwind v4 + Zustand + PWA frontend shell with 18 routed menu entries, ESLint, strict TS, Vitest suite, and Docker/startup scripts. |
-| Phase 02 | 3D Racing Engine | PENDING | Three.js WebGL scene, chase camera, 3D vehicles, track geometry, game loop. |
-| Phase 03 | Physics, Camera and Collision | PENDING | Full 3D collision, road boundaries, camera smoothing, skid marks, particles. |
-| Phase 04 | Responsive Controls | PENDING | Multi-touch pointer controls, mobile layout, tilt option, focus safety. |
-| Phase 05 | Solo Gameplay and AI | PENDING | Playable solo modes + non-cheating AI opponents. |
+| **Phase 02** | **3D Racing Engine** | **COMPLETED** | Three.js WebGL scene (`RacingCanvas.tsx`), 3rd-person chase camera, 8 original 3D vehicle rigs (`VehicleMeshFactory.ts`), 6 track spline layouts & biomes (`TrackSceneBuilder.ts`, `trackLayout.ts`), fixed-timestep `1/60s` accumulator, HUD speedometer/minimap/timer, WebGL fallback. |
+| **Phase 03** | **Physics, Camera and Collision** | **COMPLETED** | Road boundary/barrier collision (`constrainToTrackBarrier`), vehicle-to-vehicle collision (`resolveVehicleCollisions`), off-road slowdown, sequential checkpoint & lap validation (`advanceCheckpoint`), countdown `3-2-1-GO!`, reset (`R`), smoothed chase camera + FOV speed warp, pooled drift/nitro particles. |
+| **Phase 04** | **Responsive Controls** | **COMPLETED** | Keyboard (`WASD`/Arrows, `Space` Nitro, `R` Reset, `Esc` Pause) + Mobile/Tablet multi-touch Pointer Events (`TouchControlsOverlay.tsx`) with `touch-none`, pointercancel/blur safety, Auto-Acceleration, Assisted Steering, and LAN `host: true` Vite access. |
+| **Phase 05** | **Solo Gameplay and AI** | **COMPLETED** | Playable Solo Race setup & Quick Play (`/play/quick`, `/play/solo`) supporting all 6 solo modes, lap/AI/Equal Performance config, non-cheating waypoint AI driver (`computeAIInput`) across 5 difficulties, and finish results modal. |
 | Phase 06 | Premium UI, Garage and Tracks | PENDING | 360° 3D Garage customization & all 6 full 3D track environments. |
 | Phase 07 | Dynamic Question Engine | PENDING | All 16 question type renderers + live quiz-in-race integration. |
 | Phase 08 | Universal Game Generator | PENDING | 6-step no-code wizard with autosave and draft recovery. |

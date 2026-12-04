@@ -8,6 +8,7 @@ import {
   TracksPage
 } from './pages/CatalogPreviewPage.js';
 import { HomePage } from './pages/HomePage.js';
+import { RacePlayPage } from './pages/RacePlayPage.js';
 
 export function App() {
   return (
@@ -36,8 +37,8 @@ export function App() {
               <Route path="/tracks" element={<TracksPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/how-to-play" element={<HowToPlayPage />} />
-              <Route path="/play/quick" element={<PhaseModulePage title="Quick Play" phase="Phase 02–05" />} />
-              <Route path="/play/solo" element={<PhaseModulePage title="Solo Race" phase="Phase 05" />} />
+              <Route path="/play/quick" element={<RacePlayPage quickStart />} />
+              <Route path="/play/solo" element={<RacePlayPage />} />
               <Route path="/play/multiplayer" element={<PhaseModulePage title="Multiplayer" phase="Phase 11–12" />} />
               <Route path="/play/classroom" element={<PhaseModulePage title="Classroom Championship" phase="Phase 13" />} />
               <Route path="/play/team" element={<PhaseModulePage title="Team Championship" phase="Phase 13" />} />

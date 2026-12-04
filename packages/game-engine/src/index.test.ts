@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { getVehicleSpec } from '@edu-racing/shared';
+import { TRACKS, getVehicleSpec } from '@edu-racing/shared';
 import {
   FIXED_DT,
   advanceCheckpoint,
+  buildTrackLayout,
+  computeAIInput,
+  constrainToTrackBarrier,
   createInitialVehicleState,
   createLapProgress,
+  getSpawnPose,
+  resolveVehicleCollisions,
+  sampleTrackAtPosition,
   stepVehiclePhysics
 } from './index.js';
 
@@ -70,5 +76,58 @@ describe('@edu-racing/game-engine physics & lap validation', () => {
         expect(progress.finishTimeMs).toBe(7000);
       }
     }
+  });
+
+  it('builds valid closed layouts for all 6 tracks and detects off-road & barriers', () => {
+    for (const track of TRACKS) {
+      const layout = buildTrackLayout(track.id, track.checkpointCount);
+      expect(layout.waypoints.length).toBeGreaterThan(50);
+      expect(layout.checkpoints.length).toBe(track.checkpointCount);
+      const spawn = getSpawnPose(layout, 0);
+      const sample = sampleTrackAtPosition(layout, spawn.position.x, spawn.position.z);
+      expect(sample.isOffRoad).toBe(false);
+    }
+
+    const neon = buildTrackLayout('neon-metropolis', 6);
+    const wp = neon.waypoints[0]!;
+    const outX = wp.x + wp.nx * 30;
+    const outZ = wp.z + wp.nz * 30;
+    const sample = sampleTrackAtPosition(neon, outX, outZ);
+    expect(sample.isOffRoad).toBe(true);
+
+    const spec = getVehicleSpec('thunder-gt');
+    const state = createInitialVehicleState({ x: outX, y: 0, z: outZ }, 0, spec.stats);
+    state.speed = 40;
+    const constrained = constrainToTrackBarrier(
+      state,
+      wp.x,
+      wp.z,
+      wp.nx,
+      wp.nz,
+      sample.lateralOffset,
+      neon.barrierHalfWidth
+    );
+    expect(constrained.hitBarrier).toBe(true);
+    expect(constrained.state.speed).toBeLessThan(40);
+  });
+
+  it('resolves vehicle collisions and generates valid AI steering inputs', () => {
+    const spec = getVehicleSpec('quantum-zx');
+    const layout = buildTrackLayout('tropical-coast', 6);
+    const spawn0 = getSpawnPose(layout, 0);
+    const a = createInitialVehicleState(spawn0.position, spawn0.heading, spec.stats);
+    const b = createInitialVehicleState({ ...spawn0.position, x: spawn0.position.x + 1 }, spawn0.heading, spec.stats);
+    a.speed = 30;
+    b.speed = 10;
+
+    const impacts = resolveVehicleCollisions([a, b]);
+    expect(impacts.length).toBe(1);
+    const distAfter = Math.hypot(b.position.x - a.position.x, b.position.z - a.position.z);
+    expect(distAfter).toBeGreaterThanOrEqual(3.2);
+
+    const aiInput = computeAIInput(a, layout, 'normal', 0, 1);
+    expect(aiInput.throttle).toBeGreaterThan(0);
+    expect(aiInput.steer).toBeGreaterThanOrEqual(-1);
+    expect(aiInput.steer).toBeLessThanOrEqual(1);
   });
 });

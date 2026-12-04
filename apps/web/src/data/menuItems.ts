@@ -8,8 +8,8 @@ export interface MenuRouteItem {
 }
 
 export const MAIN_MENU_ITEMS: readonly MenuRouteItem[] = [
-  { id: 'quick-play', path: '/play/quick', labelId: 'Quick Play', labelEn: 'Quick Play', phaseTarget: 'Phase 02–05', category: 'race' },
-  { id: 'solo-race', path: '/play/solo', labelId: 'Solo Race', labelEn: 'Solo Race', phaseTarget: 'Phase 05', category: 'race' },
+  { id: 'quick-play', path: '/play/quick', labelId: 'Quick Play', labelEn: 'Quick Play', phaseTarget: 'Active (3D)', category: 'race' },
+  { id: 'solo-race', path: '/play/solo', labelId: 'Solo Race', labelEn: 'Solo Race', phaseTarget: 'Active (3D + AI)', category: 'race' },
   { id: 'multiplayer', path: '/play/multiplayer', labelId: 'Multiplayer', labelEn: 'Multiplayer', phaseTarget: 'Phase 11–12', category: 'race' },
   { id: 'classroom-championship', path: '/play/classroom', labelId: 'Classroom Championship', labelEn: 'Classroom Championship', phaseTarget: 'Phase 13', category: 'race' },
   { id: 'team-championship', path: '/play/team', labelId: 'Team Championship', labelEn: 'Team Championship', phaseTarget: 'Phase 13', category: 'race' },
