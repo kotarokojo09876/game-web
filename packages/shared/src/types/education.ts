@@ -81,6 +81,24 @@ export const QuestionPayloadSchema = z.object({
   stimulusText: z.string().optional(),
   mediaUrl: z.string().url().optional(),
   mediaType: z.enum(['image', 'audio', 'video']).optional(),
+  mathFormula: z.string().optional(),
+  tableData: z
+    .object({
+      headers: z.array(z.string()),
+      rows: z.array(z.array(z.union([z.string(), z.number()])))
+    })
+    .optional(),
+  matchingPairs: z
+    .array(
+      z.object({
+        id: z.string(),
+        left: z.string(),
+        right: z.string()
+      })
+    )
+    .optional(),
+  matchingRightChoices: z.array(z.string()).optional(),
+  arrangementTokens: z.array(z.string()).optional(),
   subtopic: z.string().min(1),
   difficulty: DifficultyLevelSchema,
   cognitiveLevel: CognitiveLevelSchema,

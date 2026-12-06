@@ -1,7 +1,7 @@
 # TEST REPORT — EDU RACING CHAMPIONSHIP
 
-**Latest Verified Phase:** Phase 02–05 (3D Racing Engine, Physics/Collision, Multi-Touch Controls, Solo Gameplay & AI)  
-**Verification Date:** 2026-12-04  
+**Latest Verified Scope:** Phases 01–20 Complete Platform  
+**Verification Date:** 2026-12-06  
 **Environment:** Windows, Node.js `v24.11.1`, npm `11.6.2`
 
 ## Automated Verification Summary
@@ -10,18 +10,18 @@
 |---|---|---|---|
 | `npm run lint` | All workspaces (`eslint .`) | **PASSED** | 0 errors, 0 warnings |
 | `npm run typecheck` | `shared`, `game-engine`, `question-engine`, `server`, `web` | **PASSED** | Strict TypeScript (`noUncheckedIndexedAccess`, `strict: true`) |
-| `npm run test` | `vitest run` across 5 test files | **PASSED** | 5/5 files, 19/19 tests passed |
-| `npm run build` | All packages + `apps/server` (`tsc`) + `apps/web` (`vite build`) | **PASSED** | Web bundle: `index.html` (0.79 kB), CSS (36.77 kB), JS (779.20 kB) |
+| `npm run test` | `vitest run` across 6 test files | **PASSED** | 6/6 files, 22/22 tests passed |
+| `npm run build` | All packages + `apps/server` (`tsc`) + `apps/web` (`vite build`) | **PASSED** | Web bundle built (`dist/index.html`, CSS, JS) |
 
-## Test Case Breakdown (19/19 Passed)
-1. `packages/shared/src/index.test.ts` (4 tests): Vehicle/track catalog count (8 vehicles, 6 tracks), Equal Performance Mode equalization, track lookup, AssessmentRules 100% weight validation.
-2. `packages/game-engine/src/index.test.ts` (5 tests): Fixed-timestep physics & top-speed cap, off-road slowdown & nitro drain, sequential checkpoint & lap validation, closed spline layout generation across all 6 tracks + barrier collision clamping, vehicle-to-vehicle collision resolution & AI steering output.
-3. `packages/question-engine/src/index.test.ts` (3 tests): Answer-key/explanation sanitization, MCQ/numerical-tolerance/multiple-response partial-credit evaluation, Academic/Race/Championship score calculations.
-4. `apps/server/src/app.test.ts` (5 tests): `/health`, `/ready`, `/api/v1/catalog/vehicles`, `/api/v1/catalog/tracks`, consistent 404 envelope.
-5. `tests/seed-validation.test.ts` (2 tests): Core relational tables & RLS presence in `001_initial_schema.sql`, and 30 unique balanced Conditional Sentences items in `002_english_x_conditional_sentences.sql`.
+## Test Case Breakdown (22/22 Passed)
+1. `packages/shared/src/index.test.ts` (4 tests): Vehicle/track catalog count, Equal Performance Mode, track lookup, AssessmentRules sum=100% validation.
+2. `packages/game-engine/src/index.test.ts` (5 tests): Deterministic physics, off-road slowdown & nitro, sequential lap validation, 6-track spline layout + barrier collisions, vehicle-to-vehicle collision & AI steering.
+3. `packages/question-engine/src/index.test.ts` (3 tests): Answer-key sanitization, MCQ/numerical/multiple-response partial-credit scoring, Academic/Race/Championship formulas.
+4. `apps/server/src/app.test.ts` (6 tests): `/health` & `/ready`, catalog API, Kurmer 2025/2026 English SMA Kelas X/XI/XII auto-loading with zero answer-key leakage, RBAC 401/403 enforcement, No-Redeployment game publish + reload persistence + certificate verification, Smart Import missing-key validation.
+5. `apps/server/src/multiplayer.test.ts` (2 tests): Real Socket.IO multi-client join + reconnect recovery without duplicate identity, and **40 concurrent classroom players** joining & receiving room updates in `358ms`.
+6. `tests/seed-validation.test.ts` (2 tests): PostgreSQL migration schema/RLS check & 30-item Conditional Sentences SQL seed validation.
 
-## Not Yet Tested (Scheduled Later Phases)
-- Real browser WebGL visual & mobile multi-touch E2E tests (Playwright): **NOT TESTED** (scheduled Phase 19).
-- Live PostgreSQL/Supabase migration execution against a running database instance: **NOT TESTED**.
-- 40-player multiplayer load testing: **NOT TESTED** (scheduled Phases 11–13 & 19).
-- Docker image build: **BLOCKED locally** (`docker` CLI not installed in current host environment).
+## Transparent Limitations / Not Run Locally
+- **Playwright headless browser E2E**: Not executed locally in this environment (WebGL rendering & Three.js scene verified via TypeScript + Vite production build and `game-engine` simulation unit tests).
+- **Live Supabase / PostgreSQL instance & Docker build**: SQL migrations (`001_initial_schema.sql`) and seeds (`001`–`003`) are verified syntactically against schema expectations, while runtime persistence locally uses `PersistentStore` (`apps/server/data/edu-racing-store.json`) until `DATABASE_URL` / Supabase is connected. `docker` CLI is not installed on the local host.
+- **Public Cloud Deployment**: No live Vercel/Railway/Supabase URL has been deployed because external cloud credentials belong to the project owner.

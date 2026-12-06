@@ -37,6 +37,13 @@ Fill in your Supabase / PostgreSQL and optional Gemini API keys in `.env` (never
 - `packages/question-engine` — 16-type Dynamic Question & Smart Assessment engine
 - `database/` — PostgreSQL/Supabase migrations, RLS policies, and seed data
 
+## Local Demo Accounts (Standalone Store)
+- **Teacher**: `teacher@eduracing.local` / `Teacher123!`
+- **Student**: `student@eduracing.local` / `Student123!`
+- **Super Admin**: `admin@eduracing.local` / `Admin123!`
+
+*(Change or replace passwords in production before publishing.)*
+
 ## Documentation
 - [MASTER_SPEC.md](MASTER_SPEC.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)

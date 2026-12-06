@@ -22,9 +22,13 @@ import {
   type AIDifficulty,
   type GameMode,
   type PlayerInputFrame,
+  type QuestionPayload,
+  type QuizMechanism,
   type TrackId,
   type VehicleId
 } from '@edu-racing/shared';
+import { soundEngine } from '../audio/soundEngine.js';
+import { QuestionRenderer } from '../components/QuestionRenderer.js';
 import { useSettingsStore } from '../store/useSettingsStore.js';
 import { buildTrackScene } from './TrackSceneBuilder.js';
 import { TouchControlsOverlay, type ActiveControlsState } from './TouchControlsOverlay.js';
@@ -41,6 +45,20 @@ export interface RaceRacerSummary {
   finishTimeMs: number | null;
 }
 
+export interface SubmittedSoloAnswer {
+  questionId: string;
+  answer: unknown;
+  responseTimeMs: number;
+}
+
+export interface SoloEvaluationSummary {
+  academicScore: number;
+  raceScore: number;
+  championshipScore: number;
+  passedMastery: boolean;
+  certificateCode: string | null;
+}
+
 export interface RacingCanvasProps {
   mode: GameMode;
   trackId: TrackId;
@@ -49,6 +67,10 @@ export interface RacingCanvasProps {
   aiCount: number;
   aiDifficulty: AIDifficulty;
   equalPerformanceMode: boolean;
+  questions?: QuestionPayload[];
+  quizMechanism?: QuizMechanism;
+  gameConfigId?: string;
+  assignmentId?: string | null;
   onExit: () => void;
 }
 
@@ -85,16 +107,37 @@ export function RacingCanvas({
   aiCount,
   aiDifficulty,
   equalPerformanceMode,
+  questions = [],
+  quizMechanism = 'checkpoint_challenge',
+  gameConfigId,
+  assignmentId = null,
   onExit
 }: RacingCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const { graphicsQuality, autoAccelerate, assistedSteering } = useSettingsStore();
+  const {
+    graphicsQuality,
+    autoAccelerate,
+    assistedSteering,
+    customPaintColor,
+    customAccentColor,
+    buttonScale
+  } = useSettingsStore();
 
+  const isAcademicOnly = mode === 'academic_challenge' || quizMechanism === 'academic_only';
   const [webglSupported] = useState(() => isWebGLAvailable());
   const [countdownText, setCountdownText] = useState<string>('3');
   const [paused, setPaused] = useState(false);
   const [finishedResults, setFinishedResults] = useState<RaceRacerSummary[] | null>(null);
+  const [evalSummary, setEvalSummary] = useState<SoloEvaluationSummary | null>(null);
   const [restartNonce, setRestartNonce] = useState(0);
+
+  // Active in-race question state
+  const [activeQuestionIdx, setActiveQuestionIdx] = useState<number | null>(null);
+  const [questionOpenedAt, setQuestionOpenedAt] = useState<number>(0);
+  const answersRef = useRef<SubmittedSoloAnswer[]>([]);
+  const activeQuestionIdxRef = useRef<number | null>(null);
+  activeQuestionIdxRef.current = activeQuestionIdx;
+
   const [hud, setHud] = useState({
     speedKmh: 0,
     nitroPct: 100,
@@ -106,7 +149,8 @@ export function RacingCanvas({
     elapsedMs: 0,
     isOffRoad: false,
     playerX: 0,
-    playerZ: 0
+    playerZ: 0,
+    answeredCount: 0
   });
 
   const keysRef = useRef<Set<string>>(new Set());
@@ -118,6 +162,7 @@ export function RacingCanvas({
     nitro: false
   });
   const resetRequestedRef = useRef(false);
+  const nitroRewardRef = useRef(0);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
 
@@ -127,7 +172,6 @@ export function RacingCanvas({
     [trackId, trackSpec.checkpointCount]
   );
 
-  // Minimap SVG path
   const minimapPath = useMemo(() => {
     const xs = layout.waypoints.map((w) => w.x);
     const zs = layout.waypoints.map((w) => w.z);
@@ -136,12 +180,10 @@ export function RacingCanvas({
     const minZ = Math.min(...zs);
     const maxZ = Math.max(...zs);
     const span = Math.max(maxX - minX, maxZ - minZ, 1);
-
     const project = (x: number, z: number) => ({
       px: 10 + ((x - minX) / span) * 100,
       py: 10 + ((z - minZ) / span) * 100
     });
-
     const d = layout.waypoints
       .filter((_, idx) => idx % 3 === 0)
       .map((w, idx) => {
@@ -149,7 +191,6 @@ export function RacingCanvas({
         return `${idx === 0 ? 'M' : 'L'}${px.toFixed(1)},${py.toFixed(1)}`;
       })
       .join(' ');
-
     return { d: `${d} Z`, project };
   }, [layout]);
 
@@ -161,9 +202,107 @@ export function RacingCanvas({
     resetRequestedRef.current = true;
   }, []);
 
-  // Keyboard listeners + blur safety
+  const submitResultsToServer = useCallback(
+    async (rank: number | null, totalRacers: number, completionRatio: number) => {
+      if (!gameConfigId || answersRef.current.length === 0) return;
+      try {
+        const res = await fetch('/api/v1/solo/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gameConfigId,
+            assignmentId,
+            nickname: 'Pemain Solo',
+            finishRank: rank,
+            totalRacers,
+            completionRatio,
+            idempotencyKey: `${gameConfigId}-${restartNonce}-${Date.now()}`,
+            answers: answersRef.current
+          })
+        });
+        const json = (await res.json()) as { ok: boolean; data?: SoloEvaluationSummary };
+        if (json.ok && json.data) {
+          setEvalSummary(json.data);
+        }
+      } catch {
+        // Offline mode: keep race finish display graceful
+      }
+    },
+    [gameConfigId, assignmentId, restartNonce]
+  );
+
+  const handleAnswerSubmit = useCallback(
+    (answer: unknown) => {
+      if (activeQuestionIdx === null) return;
+      const q = questions[activeQuestionIdx];
+      if (!q) {
+        setActiveQuestionIdx(null);
+        return;
+      }
+
+      const elapsed = Math.max(0, Math.round(performance.now() - questionOpenedAt));
+      answersRef.current.push({
+        questionId: q.id,
+        answer,
+        responseTimeMs: elapsed
+      });
+
+      // Grant nitro boost when answering (full server verification runs on submit)
+      nitroRewardRef.current += 35;
+      soundEngine.playCheckpoint();
+
+      // In Academic Only mode, immediately advance to next question until done
+      if (isAcademicOnly) {
+        if (activeQuestionIdx + 1 < questions.length) {
+          setActiveQuestionIdx(activeQuestionIdx + 1);
+          setQuestionOpenedAt(performance.now());
+        } else {
+          setActiveQuestionIdx(null);
+          soundEngine.playVictory();
+          setFinishedResults([
+            {
+              id: 'player',
+              name: 'You',
+              isPlayer: true,
+              vehicleName: getVehicleSpec(vehicleId, equalPerformanceMode).name,
+              rank: 1,
+              lap: 1,
+              finished: true,
+              finishTimeMs: elapsed
+            }
+          ]);
+          void submitResultsToServer(1, 1, 1);
+        }
+      } else {
+        setActiveQuestionIdx(null);
+      }
+    },
+    [
+      activeQuestionIdx,
+      questions,
+      questionOpenedAt,
+      isAcademicOnly,
+      vehicleId,
+      equalPerformanceMode,
+      submitResultsToServer
+    ]
+  );
+
+  // Start immediately in Academic Only Mode
+  useEffect(() => {
+    answersRef.current = [];
+    setEvalSummary(null);
+    if (isAcademicOnly && questions.length > 0) {
+      setActiveQuestionIdx(0);
+      setQuestionOpenedAt(performance.now());
+    } else {
+      setActiveQuestionIdx(null);
+    }
+  }, [isAcademicOnly, questions, restartNonce]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (activeQuestionIdxRef.current !== null) return;
       if (e.key === 'Escape') {
         setPaused((p) => !p);
         return;
@@ -177,11 +316,7 @@ export function RacingCanvas({
       }
       keysRef.current.add(e.key.toLowerCase());
     };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      keysRef.current.delete(e.key.toLowerCase());
-    };
-
+    const onKeyUp = (e: KeyboardEvent) => keysRef.current.delete(e.key.toLowerCase());
     const clearKeys = () => keysRef.current.clear();
 
     window.addEventListener('keydown', onKeyDown);
@@ -194,9 +329,8 @@ export function RacingCanvas({
     };
   }, []);
 
-  // Main Three.js & Fixed-Timestep Simulation Effect
   useEffect(() => {
-    if (!webglSupported) return;
+    if (!webglSupported || isAcademicOnly) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -222,7 +356,6 @@ export function RacingCanvas({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Lighting
     const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 1.05);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.45);
@@ -236,7 +369,6 @@ export function RacingCanvas({
     const builtTrack = buildTrackScene(trackSpec, layout, graphicsQuality);
     scene.add(builtTrack.group);
 
-    // Pooled smoke/nitro particles
     const particleCount = graphicsQuality === 'low' ? 40 : 100;
     const pGeo = new THREE.SphereGeometry(0.32, 6, 6);
     const pMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.55 });
@@ -260,9 +392,13 @@ export function RacingCanvas({
       p.vz = vz;
     };
 
-    // Spawn Player + AI racers
     const racers: RacerRuntime[] = [];
-    const playerSpec = getVehicleSpec(vehicleId, equalPerformanceMode);
+    const baseSpec = getVehicleSpec(vehicleId, equalPerformanceMode);
+    const playerSpec = {
+      ...baseSpec,
+      primaryColor: customPaintColor ?? baseSpec.primaryColor,
+      accentColor: customAccentColor ?? baseSpec.accentColor
+    };
     const playerSpawn = getSpawnPose(layout, 0);
     const playerRig = buildVehicleMesh(playerSpec, graphicsQuality !== 'low');
     scene.add(playerRig.root);
@@ -287,7 +423,6 @@ export function RacingCanvas({
       const spawn = getSpawnPose(layout, i + 1);
       const rig = buildVehicleMesh(aiSpec, graphicsQuality !== 'low');
       scene.add(rig.root);
-
       racers.push({
         id: `ai-${i + 1}`,
         name: `Bot ${aiSpec.name}`,
@@ -302,7 +437,6 @@ export function RacingCanvas({
       });
     }
 
-    // Resize observer
     const onResize = () => {
       if (!container) return;
       camera.aspect = container.clientWidth / Math.max(1, container.clientHeight);
@@ -311,7 +445,6 @@ export function RacingCanvas({
     };
     window.addEventListener('resize', onResize);
 
-    // Camera initial placement
     const camPos = new THREE.Vector3(
       playerSpawn.position.x - Math.sin(playerSpawn.heading) * 11,
       5.2,
@@ -322,6 +455,7 @@ export function RacingCanvas({
     let lastTime = performance.now();
     let accumulator = 0;
     let countdownSec = 3.2;
+    let lastBeepStage = 4;
     let raceElapsedMs = 0;
     let seq = 0;
     let raceCompleted = false;
@@ -334,10 +468,17 @@ export function RacingCanvas({
     const stepSimulation = (dt: number) => {
       if (countdownSec > 0) {
         countdownSec -= dt;
-        if (countdownSec > 2.1) setCountdownText('3');
-        else if (countdownSec > 1.1) setCountdownText('2');
-        else if (countdownSec > 0.1) setCountdownText('1');
-        else setCountdownText('GO!');
+        const stage = countdownSec > 2.1 ? 3 : countdownSec > 1.1 ? 2 : countdownSec > 0.1 ? 1 : 0;
+        if (stage !== lastBeepStage) {
+          lastBeepStage = stage;
+          if (stage === 0) {
+            setCountdownText('GO!');
+            soundEngine.playCountdown(true);
+          } else {
+            setCountdownText(String(stage));
+            soundEngine.playCountdown(false);
+          }
+        }
         return;
       }
       if (countdownSec > -0.75) {
@@ -348,8 +489,17 @@ export function RacingCanvas({
       raceElapsedMs += dt * 1000;
       seq++;
 
-      // Handle manual reset (R)
       const player = racers[0]!;
+      player.physics.autopilotSafe = activeQuestionIdxRef.current !== null;
+
+      if (nitroRewardRef.current > 0) {
+        player.physics.nitro = Math.min(
+          player.stats.nitroCapacity,
+          player.physics.nitro + nitroRewardRef.current
+        );
+        nitroRewardRef.current = 0;
+      }
+
       if (resetRequestedRef.current) {
         resetRequestedRef.current = false;
         const sample = sampleTrackAtPosition(layout, player.physics.position.x, player.physics.position.z);
@@ -362,7 +512,6 @@ export function RacingCanvas({
         };
       }
 
-      // Build player input
       const keys = keysRef.current;
       const touch = touchRef.current;
       const throttle =
@@ -391,7 +540,6 @@ export function RacingCanvas({
         reset: false
       };
 
-      // Step all racers
       for (let i = 0; i < racers.length; i++) {
         const r = racers[i]!;
         let input = playerInput;
@@ -422,7 +570,6 @@ export function RacingCanvas({
         );
         r.physics = constrained.state;
 
-        // Checkpoint check
         const nextCpIdx = r.progress.nextCheckpointIndex;
         const targetCp = layout.checkpoints[nextCpIdx];
         if (targetCp) {
@@ -433,23 +580,31 @@ export function RacingCanvas({
           if (dist <= targetCp.radius) {
             const res = advanceCheckpoint(r.progress, nextCpIdx, Math.round(raceElapsedMs));
             r.progress = res.next;
+            if (r.isPlayer && res.accepted && !res.raceFinished) {
+              soundEngine.playCheckpoint();
+              const nextQIdx = answersRef.current.length;
+              if (
+                activeQuestionIdxRef.current === null &&
+                nextQIdx < questions.length
+              ) {
+                setActiveQuestionIdx(nextQIdx);
+                setQuestionOpenedAt(performance.now());
+              }
+            }
           }
         }
 
-        // Progress metric for live ranking
         r.totalProgressScore = r.progress.finished
           ? 1_000_000 - (r.progress.finishTimeMs ?? raceElapsedMs)
           : (r.progress.currentLap - 1) * layout.totalLength + postSample.waypoint.distance;
       }
 
-      // Vehicle-to-vehicle collisions
       const states = racers.map((r) => r.physics);
       resolveVehicleCollisions(states);
       for (let i = 0; i < racers.length; i++) {
         racers[i]!.physics = states[i]!;
       }
 
-      // Emit drift/nitro particles for player
       if (player.physics.isDrifting || (playerInput.nitro && player.physics.nitro > 0)) {
         spawnParticle(
           player.physics.position.x - Math.sin(player.physics.heading) * 2.2,
@@ -461,10 +616,11 @@ export function RacingCanvas({
         );
       }
 
-      // Check finish for player
       if (player.progress.finished && !raceCompleted) {
         raceCompleted = true;
+        soundEngine.playVictory();
         const sorted = [...racers].sort((a, b) => b.totalProgressScore - a.totalProgressScore);
+        const playerRank = sorted.findIndex((r) => r.isPlayer) + 1;
         setFinishedResults(
           sorted.map((r, idx) => ({
             id: r.id,
@@ -477,6 +633,7 @@ export function RacingCanvas({
             finishTimeMs: r.progress.finishTimeMs
           }))
         );
+        void submitResultsToServer(playerRank, racers.length, 1);
       }
     };
 
@@ -493,15 +650,11 @@ export function RacingCanvas({
         }
       }
 
-      // Update Three.js rigs & particles
       for (const r of racers) {
         r.rig.root.position.set(r.physics.position.x, r.physics.position.y, r.physics.position.z);
         r.rig.root.rotation.y = r.physics.heading;
-
         const wheelSpin = r.physics.speed * frameDt * 2.2;
-        for (const rw of r.rig.rearWheels) {
-          rw.rotation.x += wheelSpin;
-        }
+        for (const rw of r.rig.rearWheels) rw.rotation.x += wheelSpin;
         const steerVisual = r.isPlayer
           ? (keysRef.current.has('a') || touchRef.current.left ? 0.35 : 0) +
             (keysRef.current.has('d') || touchRef.current.right ? -0.35 : 0)
@@ -510,7 +663,6 @@ export function RacingCanvas({
           fw.rotation.y = steerVisual;
           if (fw.children[0]) fw.children[0].rotation.x += wheelSpin;
         }
-
         const nitroOn =
           r.isPlayer && (keysRef.current.has(' ') || touchRef.current.nitro) && r.physics.nitro > 1;
         r.rig.nitroFlames[0].visible = nitroOn;
@@ -530,7 +682,6 @@ export function RacingCanvas({
         }
       }
 
-      // Highlight next active checkpoint ring for player
       const player = racers[0]!;
       for (let c = 0; c < builtTrack.checkpointRings.length; c++) {
         const ring = builtTrack.checkpointRings[c]!;
@@ -538,7 +689,6 @@ export function RacingCanvas({
         mat.color.setHex(c === player.progress.nextCheckpointIndex ? 0x22d3ee : 0x475569);
       }
 
-      // Smooth 3rd-person chase camera + speed FOV
       const backDist = 10.5;
       const targetCamX = player.physics.position.x - Math.sin(player.physics.heading) * backDist;
       const targetCamZ = player.physics.position.z - Math.cos(player.physics.heading) * backDist;
@@ -558,7 +708,6 @@ export function RacingCanvas({
 
       renderer.render(scene, camera);
 
-      // Update React HUD at ~15 Hz
       hudTick += frameDt;
       if (hudTick >= 0.066) {
         hudTick = 0;
@@ -575,7 +724,8 @@ export function RacingCanvas({
           elapsedMs: Math.round(raceElapsedMs),
           isOffRoad: player.physics.isOffRoad,
           playerX: player.physics.position.x,
-          playerZ: player.physics.position.z
+          playerZ: player.physics.position.z,
+          answeredCount: answersRef.current.length
         });
       }
     };
@@ -592,9 +742,12 @@ export function RacingCanvas({
     };
   }, [
     webglSupported,
+    isAcademicOnly,
     trackSpec,
     layout,
     vehicleId,
+    customPaintColor,
+    customAccentColor,
     laps,
     aiCount,
     aiDifficulty,
@@ -602,17 +755,20 @@ export function RacingCanvas({
     graphicsQuality,
     autoAccelerate,
     assistedSteering,
-    restartNonce
+    questions.length,
+    restartNonce,
+    submitResultsToServer
   ]);
 
-  if (!webglSupported) {
+  const activeQuestion = activeQuestionIdx !== null ? questions[activeQuestionIdx] : undefined;
+
+  if (!webglSupported && !isAcademicOnly) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-6">
         <div className="max-w-md rounded-2xl border border-amber-500/40 bg-[#111827] p-6 space-y-3">
           <h2 className="text-xl font-bold text-amber-300">WebGL Tidak Didukung Perangkat</h2>
           <p className="text-sm text-slate-300">
-            Browser atau GPU Anda tidak mendukung WebGL 3D. Anda tetap dapat menggunakan Academic Only Mode dan seluruh
-            dashboard pembelajaran.
+            Browser atau GPU Anda tidak mendukung WebGL 3D. Gunakan Academic Challenge Mode atau perangkat lain.
           </p>
           <button
             type="button"
@@ -630,77 +786,87 @@ export function RacingCanvas({
 
   return (
     <div className="relative w-full h-[calc(100vh-3.5rem)] overflow-hidden bg-[#0B1021] select-none">
-      {/* Three.js Canvas Mount */}
-      <div ref={containerRef} className="w-full h-full" />
+      {!isAcademicOnly && <div ref={containerRef} className="w-full h-full" />}
 
       {/* Top HUD */}
-      <div className="pointer-events-none fixed top-16 inset-x-0 z-20 px-4 flex items-start justify-between gap-4">
-        <div className="rounded-2xl border border-cyan-500/30 bg-[#0B1021]/80 backdrop-blur px-4 py-2.5 flex items-center gap-5 text-xs sm:text-sm">
-          <div>
-            <div className="text-[10px] uppercase text-slate-400">Position</div>
-            <div className="font-black text-amber-400 text-lg">
-              {hud.rank}/{hud.totalRacers}
+      {!isAcademicOnly && (
+        <div className="pointer-events-none fixed top-16 inset-x-0 z-20 px-4 flex items-start justify-between gap-4">
+          <div className="rounded-2xl border border-cyan-500/30 bg-[#0B1021]/80 backdrop-blur px-4 py-2.5 flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+            <div>
+              <div className="text-[10px] uppercase text-slate-400">Position</div>
+              <div className="font-black text-amber-400 text-lg">
+                {hud.rank}/{hud.totalRacers}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase text-slate-400">Lap</div>
+              <div className="font-black text-white text-lg">
+                {hud.lap}/{laps}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase text-slate-400">Checkpoint</div>
+              <div className="font-mono font-bold text-cyan-300">
+                {hud.nextCheckpoint}/{hud.totalCheckpoints}
+              </div>
+            </div>
+            {questions.length > 0 && (
+              <div>
+                <div className="text-[10px] uppercase text-slate-400">Quiz</div>
+                <div className="font-mono font-bold text-purple-300">
+                  {hud.answeredCount}/{questions.length}
+                </div>
+              </div>
+            )}
+            <div>
+              <div className="text-[10px] uppercase text-slate-400">Time</div>
+              <div className="font-mono font-bold text-white">
+                {(hud.elapsedMs / 1000).toFixed(1)}s
+              </div>
             </div>
           </div>
-          <div>
-            <div className="text-[10px] uppercase text-slate-400">Lap</div>
-            <div className="font-black text-white text-lg">
-              {hud.lap}/{laps}
-            </div>
+
+          <div className="rounded-2xl border border-slate-700/70 bg-[#0B1021]/80 backdrop-blur p-2 hidden sm:block">
+            <svg width="120" height="120" viewBox="0 0 120 120">
+              <path d={minimapPath.d} fill="none" stroke="#334155" strokeWidth="6" />
+              <path d={minimapPath.d} fill="none" stroke="#06B6D4" strokeWidth="2" />
+              <circle cx={playerDot.px} cy={playerDot.py} r="4.5" fill="#F59E0B" />
+            </svg>
           </div>
-          <div>
-            <div className="text-[10px] uppercase text-slate-400">Checkpoint</div>
-            <div className="font-mono font-bold text-cyan-300">
-              {hud.nextCheckpoint}/{hud.totalCheckpoints}
+        </div>
+      )}
+
+      {/* Speedometer */}
+      {!isAcademicOnly && (
+        <div className="pointer-events-none fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5">
+          {hud.isOffRoad && (
+            <span className="px-2.5 py-0.5 rounded bg-amber-500/90 text-slate-950 text-[11px] font-black uppercase">
+              OFF-ROAD SLOWDOWN
+            </span>
+          )}
+          <div className="rounded-2xl border border-white/15 bg-[#0B1021]/85 backdrop-blur px-5 py-2 flex items-center gap-4">
+            <div className="text-center">
+              <span className="text-2xl sm:text-3xl font-black font-mono text-white">{hud.speedKmh}</span>
+              <span className="text-[10px] text-cyan-300 ml-1 font-bold">KM/H</span>
             </div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase text-slate-400">Time</div>
-            <div className="font-mono font-bold text-white">
-              {(hud.elapsedMs / 1000).toFixed(1)}s
+            <div className="w-28">
+              <div className="flex justify-between text-[10px] text-purple-300 font-bold mb-0.5">
+                <span>NITRO</span>
+                <span>{hud.nitroPct}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-cyan-400 to-purple-500 transition-all"
+                  style={{ width: `${hud.nitroPct}%` }}
+                />
+              </div>
             </div>
           </div>
         </div>
+      )}
 
-        {/* Minimap */}
-        <div className="rounded-2xl border border-slate-700/70 bg-[#0B1021]/80 backdrop-blur p-2 hidden sm:block">
-          <svg width="120" height="120" viewBox="0 0 120 120">
-            <path d={minimapPath.d} fill="none" stroke="#334155" strokeWidth="6" />
-            <path d={minimapPath.d} fill="none" stroke="#06B6D4" strokeWidth="2" />
-            <circle cx={playerDot.px} cy={playerDot.py} r="4.5" fill="#F59E0B" />
-          </svg>
-        </div>
-      </div>
-
-      {/* Bottom-center Speedometer & Nitro */}
-      <div className="pointer-events-none fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5">
-        {hud.isOffRoad && (
-          <span className="px-2.5 py-0.5 rounded bg-amber-500/90 text-slate-950 text-[11px] font-black uppercase">
-            OFF-ROAD SLOWDOWN
-          </span>
-        )}
-        <div className="rounded-2xl border border-white/15 bg-[#0B1021]/85 backdrop-blur px-5 py-2 flex items-center gap-4">
-          <div className="text-center">
-            <span className="text-2xl sm:text-3xl font-black font-mono text-white">{hud.speedKmh}</span>
-            <span className="text-[10px] text-cyan-300 ml-1 font-bold">KM/H</span>
-          </div>
-          <div className="w-28">
-            <div className="flex justify-between text-[10px] text-purple-300 font-bold mb-0.5">
-              <span>NITRO</span>
-              <span>{hud.nitroPct}%</span>
-            </div>
-            <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-cyan-400 to-purple-500 transition-all"
-                style={{ width: `${hud.nitroPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Countdown Banner */}
-      {countdownText && (
+      {/* Countdown */}
+      {!isAcademicOnly && countdownText && (
         <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
           <div className="text-6xl sm:text-8xl font-black text-amber-400 drop-shadow-[0_0_30px_rgba(245,158,11,0.7)]">
             {countdownText}
@@ -708,14 +874,32 @@ export function RacingCanvas({
         </div>
       )}
 
-      {/* Touch & Utility Overlay */}
-      {!paused && !finishedResults && (
+      {/* Touch Controls */}
+      {!isAcademicOnly && !paused && !finishedResults && !activeQuestion && (
         <TouchControlsOverlay
           onControlsChange={handleTouchChange}
           onReset={triggerReset}
           onPause={() => setPaused(true)}
           autoAccelerate={autoAccelerate}
+          buttonScale={buttonScale}
         />
+      )}
+
+      {/* In-Race Checkpoint Quiz Overlay */}
+      {activeQuestion && !finishedResults && (
+        <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="max-w-xl w-full rounded-3xl border border-cyan-400/50 bg-[#111827] p-6 space-y-4 my-auto shadow-2xl">
+            <div className="flex items-center justify-between text-xs font-mono text-cyan-300">
+              <span>
+                {isAcademicOnly ? 'ACADEMIC CHALLENGE' : 'CHECKPOINT QUIZ — AUTOPILOT SAFE'}
+              </span>
+              <span>
+                Soal {(activeQuestionIdx ?? 0) + 1} / {questions.length}
+              </span>
+            </div>
+            <QuestionRenderer question={activeQuestion} onSubmit={handleAnswerSubmit} />
+          </div>
+        </div>
       )}
 
       {/* Pause Modal */}
@@ -756,15 +940,38 @@ export function RacingCanvas({
         </div>
       )}
 
-      {/* Finish Results Modal */}
+      {/* Finish Podium & Academic Assessment Results */}
       {finishedResults && (
-        <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="max-w-lg w-full rounded-3xl border border-amber-400/40 bg-[#111827] p-6 space-y-5">
+        <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="max-w-lg w-full rounded-3xl border border-amber-400/40 bg-[#111827] p-6 space-y-5 my-auto">
             <div className="text-center space-y-1">
               <span className="text-xs font-mono uppercase text-cyan-300">Finish Line Crossed</span>
-              <h2 className="text-2xl font-black text-white">Race Results — {trackSpec.name}</h2>
+              <h2 className="text-2xl font-black text-white">Race &amp; Learning Results</h2>
             </div>
-            <div className="space-y-2 max-h-64 overflow-y-auto">
+
+            {evalSummary && (
+              <div className="grid grid-cols-3 gap-2 rounded-2xl border border-cyan-500/30 bg-slate-900/90 p-3 text-center">
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase">Academic</div>
+                  <div className="text-xl font-black text-cyan-300">{evalSummary.academicScore}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase">Race</div>
+                  <div className="text-xl font-black text-purple-300">{evalSummary.raceScore}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400 uppercase">Championship</div>
+                  <div className="text-xl font-black text-amber-400">{evalSummary.championshipScore}</div>
+                </div>
+                {evalSummary.certificateCode && (
+                  <div className="col-span-3 pt-2 border-t border-slate-800 text-xs text-emerald-300 font-mono">
+                    🏆 Sertifikat Terbit: <strong>{evalSummary.certificateCode}</strong>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2 max-h-52 overflow-y-auto">
               {finishedResults.map((r) => (
                 <div
                   key={r.id}
@@ -785,6 +992,7 @@ export function RacingCanvas({
                 </div>
               ))}
             </div>
+
             <div className="flex gap-3">
               <button
                 type="button"

@@ -18,6 +18,12 @@ export function sanitizeQuestionForPlayer(question: QuestionPayload): QuestionPa
     correctAnswer: undefined,
     explanation: undefined,
     alternativeAnswers: undefined,
+    matchingPairs: question.matchingPairs
+      ? question.matchingPairs.map((p) => ({ id: p.id, left: p.left, right: '' }))
+      : undefined,
+    matchingRightChoices: question.matchingPairs
+      ? [...question.matchingPairs.map((p) => p.right)].sort((a, b) => a.localeCompare(b))
+      : question.matchingRightChoices,
     options: question.options.map((opt) => ({
       id: opt.id,
       label: opt.label,
@@ -81,6 +87,63 @@ export function evaluateAnswer(
       isCorrect: creditRatio === 1,
       creditRatio,
       earnedWeight: Math.round(maxWeight * creditRatio * 1000) / 1000,
+      maxWeight,
+      requiresManualReview: false
+    };
+  }
+
+  if (question.questionType === 'matching' || question.questionType === 'drag_and_drop') {
+    const expectedMap =
+      typeof question.correctAnswer === 'object' && question.correctAnswer !== null
+        ? (question.correctAnswer as Record<string, string>)
+        : Object.fromEntries((question.matchingPairs ?? []).map((p) => [p.id, p.right]));
+    const keys = Object.keys(expectedMap);
+    if (keys.length === 0 || typeof submittedAnswer !== 'object' || submittedAnswer === null) {
+      return {
+        questionId: question.id,
+        isCorrect: false,
+        creditRatio: 0,
+        earnedWeight: 0,
+        maxWeight,
+        requiresManualReview: false
+      };
+    }
+    const actualMap = submittedAnswer as Record<string, unknown>;
+    let hits = 0;
+    for (const k of keys) {
+      if (
+        typeof actualMap[k] === 'string' &&
+        normalizeText(actualMap[k] as string, question.caseSensitive) ===
+          normalizeText(expectedMap[k]!, question.caseSensitive)
+      ) {
+        hits++;
+      }
+    }
+    const creditRatio = Math.round((hits / keys.length) * 1000) / 1000;
+    return {
+      questionId: question.id,
+      isCorrect: creditRatio === 1,
+      creditRatio,
+      earnedWeight: Math.round(maxWeight * creditRatio * 1000) / 1000,
+      maxWeight,
+      requiresManualReview: false
+    };
+  }
+
+  if (question.questionType === 'sentence_arrangement') {
+    const expectedOrder = Array.isArray(question.correctAnswer)
+      ? question.correctAnswer.map(String)
+      : question.arrangementTokens ?? [];
+    const actualOrder = Array.isArray(submittedAnswer) ? submittedAnswer.map(String) : [];
+    const isCorrect =
+      expectedOrder.length > 0 &&
+      expectedOrder.length === actualOrder.length &&
+      expectedOrder.every((tok, idx) => tok === actualOrder[idx]);
+    return {
+      questionId: question.id,
+      isCorrect,
+      creditRatio: isCorrect ? 1 : 0,
+      earnedWeight: isCorrect ? maxWeight : 0,
       maxWeight,
       requiresManualReview: false
     };

@@ -1,17 +1,28 @@
 import { Link } from 'react-router-dom';
-import { TRACKS, VEHICLES, type GraphicsQuality } from '@edu-racing/shared';
+import { TRACKS, VEHICLES, getVehicleSpec, type GraphicsQuality } from '@edu-racing/shared';
+import { Garage3DPreview } from '../components/Garage3DPreview.js';
 import { useSettingsStore } from '../store/useSettingsStore.js';
 
+const PAINT_PRESETS = ['#2563EB', '#06B6D4', '#EF4444', '#111827', '#F59E0B', '#9333EA', '#10B981', '#E2E8F0'];
+
 export function GaragePage() {
-  const { selectedVehicleId, setSelectedVehicleId } = useSettingsStore();
+  const {
+    selectedVehicleId,
+    setSelectedVehicleId,
+    customPaintColor,
+    customAccentColor,
+    setVehicleColors
+  } = useSettingsStore();
+
+  const currentSpec = getVehicleSpec(selectedVehicleId);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white">Garage — 8 Original Vehicles</h1>
+          <h1 className="text-2xl font-bold text-white">3D Garage — 8 Original Vehicles</h1>
           <p className="text-sm text-slate-400">
-            Select your vehicle. Classroom Equal Performance Mode automatically equalizes stats for fair assessment.
+            Seret pratinjau 360° untuk memeriksa kendaraan dan sesuaikan warna cat tanpa keunggulan akademik tidak adil.
           </p>
         </div>
         <Link to="/" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">
@@ -19,37 +30,93 @@ export function GaragePage() {
         </Link>
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {VEHICLES.map((v) => {
-          const active = v.id === selectedVehicleId;
-          return (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => setSelectedVehicleId(v.id)}
-              className={`text-left rounded-2xl border p-4 transition cursor-pointer ${
-                active
-                  ? 'border-cyan-400 bg-cyan-950/30 shadow-lg shadow-cyan-500/10'
-                  : 'border-slate-800 bg-[#111827] hover:border-slate-600'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-bold text-white">{v.name}</span>
-                <span
-                  className="w-4 h-4 rounded-full border border-white/30"
-                  style={{ backgroundColor: v.primaryColor }}
-                />
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-5 space-y-4">
+          <Garage3DPreview
+            vehicleId={selectedVehicleId}
+            paintColor={customPaintColor ?? undefined}
+            accentColor={customAccentColor ?? undefined}
+          />
+          <div className="rounded-2xl border border-slate-800 bg-[#111827] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-white">{currentSpec.name}</span>
+              <button
+                type="button"
+                onClick={() => setVehicleColors(null, null)}
+                className="text-xs text-cyan-300 hover:underline cursor-pointer"
+              >
+                Reset Warna Default
+              </button>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400 mb-1.5">Paint Customization</div>
+              <div className="flex flex-wrap gap-2">
+                {PAINT_PRESETS.map((hex) => (
+                  <button
+                    key={`paint-${hex}`}
+                    type="button"
+                    aria-label={`Paint ${hex}`}
+                    onClick={() => setVehicleColors(hex, customAccentColor)}
+                    style={{ backgroundColor: hex }}
+                    className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
+                      customPaintColor === hex ? 'border-white scale-110' : 'border-slate-600'
+                    }`}
+                  />
+                ))}
               </div>
-              <p className="text-xs text-slate-400 mb-3 line-clamp-2">{v.tagline}</p>
-              <div className="text-xs space-y-1 text-slate-300 font-mono">
-                <div>Top Speed: {v.stats.topSpeed} m/s</div>
-                <div>Accel: {v.stats.acceleration} m/s²</div>
-                <div>Handling: {v.stats.handling}/10</div>
-                <div>Nitro: {v.stats.nitroCapacity}</div>
+            </div>
+            <div>
+              <div className="text-xs text-slate-400 mb-1.5">Decal / Rim Accent</div>
+              <div className="flex flex-wrap gap-2">
+                {PAINT_PRESETS.map((hex) => (
+                  <button
+                    key={`acc-${hex}`}
+                    type="button"
+                    aria-label={`Accent ${hex}`}
+                    onClick={() => setVehicleColors(customPaintColor, hex)}
+                    style={{ backgroundColor: hex }}
+                    className={`w-6 h-6 rounded-md border-2 cursor-pointer ${
+                      customAccentColor === hex ? 'border-white scale-110' : 'border-slate-600'
+                    }`}
+                  />
+                ))}
               </div>
-            </button>
-          );
-        })}
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 grid sm:grid-cols-2 gap-3">
+          {VEHICLES.map((v) => {
+            const active = v.id === selectedVehicleId;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setSelectedVehicleId(v.id)}
+                className={`text-left rounded-2xl border p-4 transition cursor-pointer ${
+                  active
+                    ? 'border-cyan-400 bg-cyan-950/30 shadow-lg shadow-cyan-500/10'
+                    : 'border-slate-800 bg-[#111827] hover:border-slate-600'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="font-bold text-white">{v.name}</span>
+                  <span
+                    className="w-4 h-4 rounded-full border border-white/30"
+                    style={{ backgroundColor: v.primaryColor }}
+                  />
+                </div>
+                <p className="text-xs text-slate-400 mb-2 line-clamp-2">{v.tagline}</p>
+                <div className="text-[11px] grid grid-cols-2 gap-1 text-slate-300 font-mono">
+                  <div>Speed: {v.stats.topSpeed} m/s</div>
+                  <div>Accel: {v.stats.acceleration}</div>
+                  <div>Handling: {v.stats.handling}/10</div>
+                  <div>Nitro: {v.stats.nitroCapacity}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -64,7 +131,7 @@ export function TracksPage() {
         <div>
           <h1 className="text-2xl font-bold text-white">Track Selection — 6 Original Circuits</h1>
           <p className="text-sm text-slate-400">
-            Choose a track biome. 3D scene rendering unlocks in Phase 02 & Phase 06.
+            Pilih bioma lintasan 3D untuk Solo Race atau Multiplayer.
           </p>
         </div>
         <Link to="/" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">
@@ -117,7 +184,7 @@ export function SettingsPage() {
         </Link>
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-[#111827] p-5 space-y-4">
+      <div className="rounded-2xl border border-slate-800 bg-[#111827] p-5 space-y-5">
         <div>
           <label className="block text-sm font-semibold text-slate-200 mb-2">Graphics Quality</label>
           <div className="flex flex-wrap gap-2">
@@ -136,6 +203,33 @@ export function SettingsPage() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="block text-xs text-slate-300">
+            Master Volume: {Math.round(settings.masterVolume * 100)}%
+          </label>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.masterVolume}
+            onChange={(e) => settings.updateAudio({ masterVolume: Number(e.target.value) })}
+            className="w-full"
+          />
+          <label className="block text-xs text-slate-300">
+            Touch Button Scale: {Math.round(settings.buttonScale * 100)}%
+          </label>
+          <input
+            type="range"
+            min={0.75}
+            max={1.35}
+            step={0.05}
+            value={settings.buttonScale}
+            onChange={(e) => settings.updateAccessibility({ buttonScale: Number(e.target.value) })}
+            className="w-full"
+          />
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3 pt-2">
@@ -195,32 +289,15 @@ export function HowToPlayPage() {
           <li><code>Space</code>: Nitro Boost</li>
           <li><code>R</code>: Reset Vehicle | <code>Esc</code>: Pause / Menu</li>
         </ul>
+        <h2 className="font-bold text-cyan-300 pt-2">Mobile Multi-Touch &amp; Quiz System</h2>
+        <p>
+          Gunakan tombol sentuh multi-touch di layar HP untuk gas dan belok bersamaan. Saat melewati checkpoint, mobil
+          otomatis masuk mode aman agar Anda bisa menjawab soal dan meraih bonus Nitro!
+        </p>
         <h2 className="font-bold text-cyan-300 pt-2">Scoring Formula</h2>
         <p>
           Academic Score = (Earned Question Weight / Total Assigned Weight) × 100. Championship Score defaults to
           70% Academic + 30% Race Performance (or 100% Academic in Academic Only Mode).
-        </p>
-      </div>
-    </div>
-  );
-}
-
-export function PhaseModulePage({ title, phase }: { title: string; phase: string }) {
-  return (
-    <div className="max-w-2xl space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-white">{title}</h1>
-        <Link to="/" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">
-          ← Home
-        </Link>
-      </div>
-      <div className="rounded-2xl border border-amber-500/30 bg-[#111827] p-6 space-y-3">
-        <span className="inline-block text-xs font-mono px-2.5 py-1 rounded bg-amber-500/15 text-amber-300">
-          Scheduled: {phase}
-        </span>
-        <p className="text-sm text-slate-300">
-          This route is wired in Phase 01 navigation and shared state. Its full interactive module will be implemented
-          in <strong>{phase}</strong> on top of the existing monorepo foundation.
         </p>
       </div>
     </div>

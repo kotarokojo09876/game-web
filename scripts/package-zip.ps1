@@ -10,7 +10,7 @@ $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("erc-pack-" + [Guid]::Ne
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 
 try {
-  $ExcludeDirs = @('node_modules', '.git', 'dist', 'coverage', 'tmp', '.playwright-report', 'test-results')
+  $ExcludeDirs = @('node_modules', '.git', 'dist', 'coverage', 'tmp', '.playwright-report', 'test-results', 'data')
   $ExcludeFiles = @('.env', '.env.local', '*.zip', '*.log', '*.pem', '*.key')
 
   Get-ChildItem -Path $RootDir -Recurse -Force | Where-Object {

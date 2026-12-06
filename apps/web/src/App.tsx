@@ -3,12 +3,22 @@ import { ErrorBoundary } from './components/ErrorBoundary.js';
 import {
   GaragePage,
   HowToPlayPage,
-  PhaseModulePage,
   SettingsPage,
   TracksPage
 } from './pages/CatalogPreviewPage.js';
+import {
+  AchievementsPage,
+  AdminDashboardPage,
+  HomeworkPage,
+  LeaderboardPage,
+  StudentCenterPage
+} from './pages/CommunityPages.js';
+import { GameLibraryPage } from './pages/GameLibraryPage.js';
 import { HomePage } from './pages/HomePage.js';
+import { LearningCenterPage } from './pages/LearningCenterPage.js';
+import { MultiplayerPage } from './pages/MultiplayerPage.js';
 import { RacePlayPage } from './pages/RacePlayPage.js';
+import { TeacherDashboardPage } from './pages/TeacherDashboardPage.js';
 
 export function App() {
   return (
@@ -21,10 +31,12 @@ export function App() {
                 <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#06B6D4]" />
                 <span>EDU RACING</span>
               </Link>
-              <nav className="flex items-center gap-4 text-xs font-semibold text-slate-300">
+              <nav className="flex items-center gap-3 sm:gap-4 text-xs font-semibold text-slate-300">
+                <Link to="/learning" className="hover:text-cyan-300">Kurikulum</Link>
+                <Link to="/library" className="hover:text-cyan-300">Library</Link>
                 <Link to="/garage" className="hover:text-cyan-300">Garage</Link>
-                <Link to="/tracks" className="hover:text-cyan-300">Tracks</Link>
-                <Link to="/how-to-play" className="hover:text-cyan-300">How to Play</Link>
+                <Link to="/join" className="hover:text-cyan-300">Join Room</Link>
+                <Link to="/teacher/login" className="hover:text-cyan-300">Guru</Link>
                 <Link to="/settings" className="hover:text-cyan-300">Settings</Link>
               </nav>
             </div>
@@ -39,17 +51,18 @@ export function App() {
               <Route path="/how-to-play" element={<HowToPlayPage />} />
               <Route path="/play/quick" element={<RacePlayPage quickStart />} />
               <Route path="/play/solo" element={<RacePlayPage />} />
-              <Route path="/play/multiplayer" element={<PhaseModulePage title="Multiplayer" phase="Phase 11–12" />} />
-              <Route path="/play/classroom" element={<PhaseModulePage title="Classroom Championship" phase="Phase 13" />} />
-              <Route path="/play/team" element={<PhaseModulePage title="Team Championship" phase="Phase 13" />} />
-              <Route path="/join" element={<PhaseModulePage title="Join Game" phase="Phase 11" />} />
-              <Route path="/library" element={<PhaseModulePage title="Game Library" phase="Phase 09" />} />
-              <Route path="/learning" element={<PhaseModulePage title="Learning Center" phase="Phase 07" />} />
-              <Route path="/homework" element={<PhaseModulePage title="Homework & Assignments" phase="Phase 16" />} />
-              <Route path="/leaderboard" element={<PhaseModulePage title="Leaderboard" phase="Phase 12–16" />} />
-              <Route path="/achievements" element={<PhaseModulePage title="Achievements" phase="Phase 17" />} />
-              <Route path="/student" element={<PhaseModulePage title="Student Center" phase="Phase 10–16" />} />
-              <Route path="/teacher/login" element={<PhaseModulePage title="Teacher Login & Dashboard" phase="Phase 10–14" />} />
+              <Route path="/play/multiplayer" element={<MultiplayerPage defaultTab="create" defaultMode="multiplayer" />} />
+              <Route path="/play/classroom" element={<MultiplayerPage defaultTab="create" defaultMode="classroom_championship" />} />
+              <Route path="/play/team" element={<MultiplayerPage defaultTab="create" defaultMode="team_championship" />} />
+              <Route path="/join" element={<MultiplayerPage defaultTab="join" />} />
+              <Route path="/library" element={<GameLibraryPage />} />
+              <Route path="/learning" element={<LearningCenterPage />} />
+              <Route path="/homework" element={<HomeworkPage />} />
+              <Route path="/leaderboard" element={<LeaderboardPage />} />
+              <Route path="/achievements" element={<AchievementsPage />} />
+              <Route path="/student" element={<StudentCenterPage />} />
+              <Route path="/teacher/login" element={<TeacherDashboardPage />} />
+              <Route path="/admin" element={<AdminDashboardPage />} />
               <Route path="*" element={<HomePage />} />
             </Routes>
           </main>

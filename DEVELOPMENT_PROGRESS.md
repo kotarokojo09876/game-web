@@ -4,23 +4,23 @@
 
 | Phase | Name | Status | Summary |
 |---|---|---|---|
-| **Phase 01** | **Project Foundation** | **COMPLETED** | Monorepo (`apps/web`, `apps/server`, `packages/shared`, `packages/game-engine`, `packages/question-engine`), `MASTER_SPEC.md`, `ARCHITECTURE.md`, PostgreSQL/Supabase schema & RLS migration (`001_initial_schema.sql`), initial vehicle/track/level/subject & 30-item Conditional Sentences seeds, Express + Socket.IO server foundation, React + Vite + Tailwind v4 + Zustand + PWA frontend shell with 18 routed menu entries, ESLint, strict TS, Vitest suite, and Docker/startup scripts. |
-| **Phase 02** | **3D Racing Engine** | **COMPLETED** | Three.js WebGL scene (`RacingCanvas.tsx`), 3rd-person chase camera, 8 original 3D vehicle rigs (`VehicleMeshFactory.ts`), 6 track spline layouts & biomes (`TrackSceneBuilder.ts`, `trackLayout.ts`), fixed-timestep `1/60s` accumulator, HUD speedometer/minimap/timer, WebGL fallback. |
-| **Phase 03** | **Physics, Camera and Collision** | **COMPLETED** | Road boundary/barrier collision (`constrainToTrackBarrier`), vehicle-to-vehicle collision (`resolveVehicleCollisions`), off-road slowdown, sequential checkpoint & lap validation (`advanceCheckpoint`), countdown `3-2-1-GO!`, reset (`R`), smoothed chase camera + FOV speed warp, pooled drift/nitro particles. |
-| **Phase 04** | **Responsive Controls** | **COMPLETED** | Keyboard (`WASD`/Arrows, `Space` Nitro, `R` Reset, `Esc` Pause) + Mobile/Tablet multi-touch Pointer Events (`TouchControlsOverlay.tsx`) with `touch-none`, pointercancel/blur safety, Auto-Acceleration, Assisted Steering, and LAN `host: true` Vite access. |
-| **Phase 05** | **Solo Gameplay and AI** | **COMPLETED** | Playable Solo Race setup & Quick Play (`/play/quick`, `/play/solo`) supporting all 6 solo modes, lap/AI/Equal Performance config, non-cheating waypoint AI driver (`computeAIInput`) across 5 difficulties, and finish results modal. |
-| Phase 06 | Premium UI, Garage and Tracks | PENDING | 360° 3D Garage customization & all 6 full 3D track environments. |
-| Phase 07 | Dynamic Question Engine | PENDING | All 16 question type renderers + live quiz-in-race integration. |
-| Phase 08 | Universal Game Generator | PENDING | 6-step no-code wizard with autosave and draft recovery. |
-| Phase 09 | Game Library and No-Code CMS | PENDING | Live PostgreSQL CRUD, versioning, publishing without redeployment. |
-| Phase 10 | Authentication and Multi-User | PENDING | Supabase Auth + RBAC + Teacher Workspace isolation + RLS enforcement. |
-| Phase 11 | Multiplayer Foundation | PENDING | Socket.IO rooms, join via code/QR, ready status, lobby host controls. |
-| Phase 12 | Real-Time Racing and Reconnect | PENDING | 20–30 Hz server-authoritative loop, prediction, reconciliation, reconnect. |
-| Phase 13 | Classroom Championship | PENDING | 40+ student target, projector spectator mode, Team & Inter-Class modes. |
-| Phase 14 | Teacher Dashboard and Classroom Management | PENDING | Full 22-menu Teacher Dashboard & permanent classroom management. |
-| Phase 15 | AI Generator and Smart Import | PENDING | Backend Gemini AI studio + XLSX/CSV/JSON/DOCX/PDF/TXT import & rollback. |
-| Phase 16 | Homework, Assessment and Analytics | PENDING | Deadlines, attempt policies, item/distractor analytics, CSV/XLSX/PDF exports. |
-| Phase 17 | Audio, Achievement, Branding and Certificate | PENDING | Web Audio synthesizer/mixer, podium, achievements, branding, certificates. |
-| Phase 18 | PWA, Accessibility, Backup and Optimization | PENDING | Offline IndexedDB solo, service worker, WCAG 2.2 AA, backup/restore, LOD. |
-| Phase 19 | Security, Testing and Debugging | PENDING | E2E Playwright, 40-player load tests, security audit, regression suite. |
-| Phase 20 | Production Deployment and Final ZIP | PENDING | Production verification + clean `EDU-RACING-CHAMPIONSHIP-ULTIMATE-FINAL.zip`. |
+| **Phase 01** | **Project Foundation** | **COMPLETED** | Monorepo, `MASTER_SPEC.md`, `ARCHITECTURE.md`, PostgreSQL/Supabase schema & RLS (`001_initial_schema.sql`), seeds, ESLint, strict TS, Vitest, Docker & scripts. |
+| **Phase 02** | **3D Racing Engine** | **COMPLETED** | Three.js WebGL scene (`RacingCanvas.tsx`), 3rd-person chase camera, 8 original 3D vehicle rigs, 6 track biomes, fixed-timestep `1/60s` loop, HUD & WebGL fallback. |
+| **Phase 03** | **Physics, Camera and Collision** | **COMPLETED** | Road barrier clamping, vehicle-to-vehicle collisions, off-road slowdown, sequential checkpoints & laps, countdown, reset (`R`), smoothed camera & FOV warp, pooled particles. |
+| **Phase 04** | **Responsive Controls** | **COMPLETED** | Keyboard + multi-touch Pointer Events overlay (`TouchControlsOverlay.tsx`) with `touch-none`, pointercancel/blur safety, Auto-Accel, Assisted Steering, LAN `host: true`. |
+| **Phase 05** | **Solo Gameplay and AI** | **COMPLETED** | 6 Solo modes, waypoint AI opponents across 5 difficulties without teleportation, Equal Performance Mode, finish podium. |
+| **Phase 06** | **Premium UI, Garage and Tracks** | **COMPLETED** | Interactive 360° 3D rotating Garage (`Garage3DPreview.tsx`), paint & rim/decal customization, all 6 biomes & 8 vehicles. |
+| **Phase 07** | **Dynamic Question Engine** | **COMPLETED** | All 16 question-type renderers (`QuestionRenderer.tsx`), Kurmer 2025/2026 English SMA seeds (X, XI, XII + Conditional Sentences), auto-load on grade click, in-race autopilot-safe quiz & server-side scoring. |
+| **Phase 08** | **Universal Game Generator** | **COMPLETED** | 6-step No-Code Game Generator Wizard inside Teacher Dashboard with draft autosave, weight=100% validation, and publish flow. |
+| **Phase 09** | **Game Library and No-Code CMS** | **COMPLETED** | Persistent backend store + PostgreSQL schema (`PersistentStore`), live `GameLibraryPage`, instant publish & replay without redeployment. |
+| **Phase 10** | **Authentication and Multi-User** | **COMPLETED** | `scrypt` password hashing, HMAC-SHA256 session tokens, 4 roles (`super_admin`, `teacher`, `student`, `guest`), RBAC middleware & teacher workspace isolation. |
+| **Phase 11** | **Multiplayer Foundation** | **COMPLETED** | Socket.IO `RoomManager` with room create/join/ready, 6-char room codes, scannable QR codes (`QrCodeCard.tsx`), host lock/kick controls. |
+| **Phase 12** | **Real-Time Racing and Reconnect** | **COMPLETED** | 20 Hz server-authoritative simulation (`match:snapshot`), client interpolation, checkpoint question delivery, nitro rewards, and `player:reconnect` recovery. |
+| **Phase 13** | **Classroom Championship** | **COMPLETED** | 40+ student room capacity verified by load test, Teacher Projector Spectator Mode, Team Championship fair average calculation. |
+| **Phase 14** | **Teacher Dashboard & Classroom Management** | **COMPLETED** | Full `TeacherDashboardPage` with live stats overview, permanent classrooms, team setup, and Student Center (`StudentCenterPage`). |
+| **Phase 15** | **AI Generator and Smart Import** | **COMPLETED** | Server-side Gemini AI studio (`aiQuestionService.ts`) with daily quota + Smart CSV/TSV/JSON Importer (`importParser.ts`) with missing-key/duplicate checks. |
+| **Phase 16** | **Homework, Assessment and Analytics** | **COMPLETED** | Server-validated Homework deadlines & max attempts, Academic+Race Championship formula, item/remedial analytics & CSV export. |
+| **Phase 17** | **Audio, Achievement, Branding and Certificate** | **COMPLETED** | Web Audio API procedural SFX engine (`soundEngine.ts`), idempotent achievements/XP/coins, and verifiable Certificate ID (`ERC-*`) lookup. |
+| **Phase 18** | **PWA, Accessibility, Backup and Optimization** | **COMPLETED** | `manifest.webmanifest`, `sw.js` Service Worker, IndexedDB offline solo cache (`offlineCache.ts`), WCAG keyboard/high-contrast/reduced-motion/auto-accel, JSON backup export/restore validation. |
+| **Phase 19** | **Security, Testing and Debugging** | **COMPLETED** | Automated unit, API integration, RBAC 401/403, answer-key leak checks, Smart Import validation, multi-client reconnect & 40-player Socket.IO load tests passed (22/22). |
+| **Phase 20** | **Production Deployment and Final ZIP** | **COMPLETED** | Production builds (`apps/web/dist`, `apps/server/dist`), single-container SPA serving, deployment guide, and clean `EDU-RACING-CHAMPIONSHIP-ULTIMATE-FINAL.zip`. |

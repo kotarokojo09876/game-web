@@ -1,32 +1,54 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   TRACKS,
   VEHICLES,
   type AIDifficulty,
   type GameMode,
+  type QuestionPayload,
   type TrackId,
   type VehicleId
 } from '@edu-racing/shared';
 import { RacingCanvas } from '../game/RacingCanvas.js';
+import { cacheQuestionPackOffline, getOfflineQuestionPack } from '../offline/offlineCache.js';
 import { useSettingsStore } from '../store/useSettingsStore.js';
 
 interface RacePlayPageProps {
   quickStart?: boolean;
 }
 
+interface CurriculumTopicOption {
+  id: string;
+  gradeLevelId: string;
+  title: string;
+  questionCount: number;
+  publishedGameId: string | null;
+  recommendedTrackId: TrackId;
+}
+
+interface GradeOption {
+  id: string;
+  name: string;
+}
+
 const SOLO_MODES: Array<{ id: GameMode; label: string; desc: string }> = [
-  { id: 'quick_race', label: 'Quick Race', desc: 'Instant arcade race against AI drivers.' },
+  { id: 'quick_race', label: 'Quick Race', desc: 'Instant arcade race + checkpoint quiz.' },
   { id: 'practice_race', label: 'Practice Race', desc: 'Open track practice with customizable opponents.' },
-  { id: 'learning_race', label: 'Learning Race', desc: 'Balanced race + dynamic curriculum mode.' },
+  { id: 'learning_race', label: 'Learning Race', desc: 'Balanced 70% Academic + 30% Race Championship.' },
   { id: 'time_trial', label: 'Time Trial', desc: 'Solo lap-record run with zero AI traffic.' },
-  { id: 'academic_challenge', label: 'Academic Challenge', desc: 'Focused mastery run (quiz hooks added Phase 07).' },
+  { id: 'academic_challenge', label: 'Academic Only Mode', desc: '100% Academic quiz mastery without 3D driving.' },
   { id: 'championship_series', label: 'Championship Series', desc: 'Multi-lap championship point format.' }
 ];
 
 const DIFFICULTIES: AIDifficulty[] = ['beginner', 'easy', 'normal', 'hard', 'expert'];
 
 export function RacePlayPage({ quickStart = false }: RacePlayPageProps) {
+  const [searchParams] = useSearchParams();
+  const paramGameId = searchParams.get('gameId');
+  const paramTopicId = searchParams.get('topicId');
+  const paramAssignmentId = searchParams.get('assignmentId');
+  const paramTrack = searchParams.get('trackId') as TrackId | null;
+
   const {
     selectedTrackId,
     selectedVehicleId,
@@ -34,12 +56,90 @@ export function RacePlayPage({ quickStart = false }: RacePlayPageProps) {
     setSelectedVehicleId
   } = useSettingsStore();
 
+  const [grades, setGrades] = useState<GradeOption[]>([]);
+  const [topics, setTopics] = useState<CurriculumTopicOption[]>([]);
+  const [selectedGradeId, setSelectedGradeId] = useState('');
+  const [selectedTopicId, setSelectedTopicId] = useState(paramTopicId ?? '');
+  const [loadedQuestions, setLoadedQuestions] = useState<QuestionPayload[]>([]);
+  const [activeGameConfigId, setActiveGameConfigId] = useState<string | undefined>(paramGameId ?? undefined);
+
   const [mode, setMode] = useState<GameMode>(quickStart ? 'quick_race' : 'learning_race');
   const [laps, setLaps] = useState(2);
   const [aiCount, setAiCount] = useState(quickStart ? 3 : 4);
   const [aiDifficulty, setAiDifficulty] = useState<AIDifficulty>('normal');
   const [equalPerformanceMode, setEqualPerformanceMode] = useState(true);
   const [isRacing, setIsRacing] = useState(quickStart);
+
+  useEffect(() => {
+    if (paramTrack && TRACKS.some((t) => t.id === paramTrack)) {
+      setSelectedTrackId(paramTrack);
+    }
+  }, [paramTrack, setSelectedTrackId]);
+
+  useEffect(() => {
+    fetch('/api/v1/curriculum/tree')
+      .then((r) => r.json())
+      .then((json: { ok: boolean; data?: { gradeLevels: GradeOption[]; topics: CurriculumTopicOption[] } }) => {
+        if (!json.ok || !json.data) return;
+        setGrades(json.data.gradeLevels);
+        setTopics(json.data.topics);
+        const matchTopic = paramTopicId
+          ? json.data.topics.find((t) => t.id === paramTopicId)
+          : paramGameId
+            ? json.data.topics.find((t) => t.publishedGameId === paramGameId)
+            : json.data.topics[0];
+        if (matchTopic) {
+          setSelectedGradeId(matchTopic.gradeLevelId);
+          setSelectedTopicId(matchTopic.id);
+          setActiveGameConfigId(matchTopic.publishedGameId ?? paramGameId ?? undefined);
+        } else if (json.data.gradeLevels[0]) {
+          setSelectedGradeId(json.data.gradeLevels[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [paramGameId, paramTopicId]);
+
+  const gradeTopics = topics.filter((t) => t.gradeLevelId === selectedGradeId);
+  const firstGradeTopicId = gradeTopics[0]?.id ?? '';
+  const firstGradeTopicGameId = gradeTopics[0]?.publishedGameId ?? undefined;
+
+  useEffect(() => {
+    if (!selectedGradeId || !firstGradeTopicId) return;
+    const exists = topics.some((t) => t.gradeLevelId === selectedGradeId && t.id === selectedTopicId);
+    if (!exists) {
+      setSelectedTopicId(firstGradeTopicId);
+      setActiveGameConfigId(firstGradeTopicGameId);
+    }
+  }, [selectedGradeId, firstGradeTopicId, firstGradeTopicGameId, selectedTopicId, topics]);
+
+  // Automatically fetch questions whenever selectedTopicId or paramGameId changes (with IndexedDB offline fallback)
+  useEffect(() => {
+    const query = paramGameId
+      ? `gameConfigId=${encodeURIComponent(paramGameId)}`
+      : selectedTopicId
+        ? `topicId=${encodeURIComponent(selectedTopicId)}`
+        : '';
+    if (!query) return;
+
+    const cacheKey = paramGameId ?? selectedTopicId;
+    fetch(`/api/v1/curriculum/play-questions?${query}`)
+      .then((r) => r.json())
+      .then((json: { ok: boolean; data?: { questions: QuestionPayload[]; title: string } }) => {
+        if (json.ok && json.data) {
+          setLoadedQuestions(json.data.questions);
+          void cacheQuestionPackOffline({
+            key: cacheKey,
+            title: json.data.title,
+            questions: json.data.questions,
+            cachedAt: new Date().toISOString()
+          });
+        }
+      })
+      .catch(async () => {
+        const offline = await getOfflineQuestionPack(cacheKey);
+        if (offline) setLoadedQuestions(offline.questions);
+      });
+  }, [selectedTopicId, paramGameId]);
 
   if (isRacing) {
     return (
@@ -49,9 +149,12 @@ export function RacePlayPage({ quickStart = false }: RacePlayPageProps) {
           trackId={selectedTrackId}
           vehicleId={selectedVehicleId}
           laps={laps}
-          aiCount={mode === 'time_trial' ? 0 : aiCount}
+          aiCount={mode === 'time_trial' || mode === 'academic_challenge' ? 0 : aiCount}
           aiDifficulty={aiDifficulty}
           equalPerformanceMode={equalPerformanceMode}
+          questions={loadedQuestions}
+          gameConfigId={activeGameConfigId}
+          assignmentId={paramAssignmentId}
           onExit={() => setIsRacing(false)}
         />
       </div>
@@ -62,14 +165,60 @@ export function RacePlayPage({ quickStart = false }: RacePlayPageProps) {
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-black text-white">Solo Race Setup</h1>
+          <h1 className="text-2xl font-black text-white">Solo Race &amp; Learning Setup</h1>
           <p className="text-sm text-slate-400">
-            Configure your vehicle, circuit, AI difficulty, and race rules before hitting the grid.
+            Pilih kelas &amp; materi untuk memuat soal otomatis, atur lintasan &amp; AI, lalu mulai balapan 3D.
           </p>
         </div>
         <Link to="/" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">
           ← Home
         </Link>
+      </div>
+
+      {/* Automatic Grade & Topic Question Selector */}
+      <div className="rounded-2xl border border-cyan-500/30 bg-[#111827] p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase text-cyan-300">
+            Materi Pembelajaran Otomatis ({loadedQuestions.length} Soal Siap)
+          </span>
+          <Link to="/learning" className="text-xs text-purple-300 hover:underline">
+            Buka Kurikulum Lengkap →
+          </Link>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Kelas (Klik untuk Muat Topik)</label>
+            <select
+              value={selectedGradeId}
+              onChange={(e) => setSelectedGradeId(e.target.value)}
+              className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white"
+            >
+              {grades.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Materi Bahasa Inggris</label>
+            <select
+              value={selectedTopicId}
+              onChange={(e) => {
+                const topic = topics.find((t) => t.id === e.target.value);
+                setSelectedTopicId(e.target.value);
+                setActiveGameConfigId(topic?.publishedGameId ?? undefined);
+              }}
+              className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white"
+            >
+              {gradeTopics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} ({t.questionCount} soal)
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
       </div>
 
       {/* Mode Selector */}
@@ -140,8 +289,8 @@ export function RacePlayPage({ quickStart = false }: RacePlayPageProps) {
                 type="number"
                 min={0}
                 max={7}
-                disabled={mode === 'time_trial'}
-                value={mode === 'time_trial' ? 0 : aiCount}
+                disabled={mode === 'time_trial' || mode === 'academic_challenge'}
+                value={mode === 'time_trial' || mode === 'academic_challenge' ? 0 : aiCount}
                 onChange={(e) => setAiCount(Math.max(0, Math.min(7, Number(e.target.value) || 0)))}
                 className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white disabled:opacity-50"
               />

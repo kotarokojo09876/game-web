@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [1.0.0] - 2026-12-06 (Phases 06–20 — Complete Platform & Kurmer 2025/2026)
+### Added
+- Full SMA English Kurikulum Merdeka 2025/2026 curriculum & automatic question banks for Kelas X, XI, and XII (`003_english_sma_kurmer_2025_2026.sql` + `PersistentStore`).
+- 360° 3D interactive Garage (`Garage3DPreview.tsx`) with paint & accent customization.
+- 16-type Dynamic Question Renderer (`QuestionRenderer.tsx`), in-race autopilot-safe quiz overlay, Web Audio SFX (`soundEngine.ts`), and server-side evaluation + Certificate ID issuance.
+- 20 Hz server-authoritative Socket.IO multiplayer & Classroom Championship (`RoomManager`, `MultiplayerPage.tsx`) with QR Code join (`QrCodeCard.tsx`), Teacher Spectator Mode, and reconnect recovery.
+- Teacher Dashboard (`TeacherDashboardPage.tsx`) with 6-Step No-Code Game Generator, Smart CSV/TSV/JSON Import, Gemini AI Studio, Classrooms, Homework, Analytics CSV export, and JSON backup/restore.
+- Student Center, Leaderboard, Achievements, Super Admin Health panel, PWA Service Worker (`sw.js`), IndexedDB offline solo cache, and 40-player load test suite.
+
 ## [0.2.0] - 2026-12-04 (Phases 02–05 — Playable 3D Racing, Physics, Controls & AI)
 ### Added
 - Parametric spline `TrackLayout` generator for all 6 original circuits + `constrainToTrackBarrier` + `resolveVehicleCollisions` + `computeAIInput` in `packages/game-engine`.

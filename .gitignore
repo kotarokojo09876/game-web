@@ -33,3 +33,4 @@ Thumbs.db
 tmp/
 .playwright-report/
 test-results/
+apps/server/data/
