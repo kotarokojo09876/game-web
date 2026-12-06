@@ -1,0 +1,3 @@
+[build]
+  command = "npm run build:packages && npm --workspace @edu-racing/web run build"
+  publish = "apps/web/dist"
