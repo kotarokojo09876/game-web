@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $RootDir = Split-Path -Parent $PSScriptRoot
 $OutZip = Join-Path $RootDir 'EDU-RACING-CHAMPIONSHIP-ULTIMATE-FINAL.zip'
 
@@ -39,7 +41,7 @@ try {
     }
   }
 
-  Compress-Archive -Path (Join-Path $TempDir '*') -DestinationPath $OutZip -Force
+  [System.IO.Compression.ZipFile]::CreateFromDirectory($TempDir, $OutZip)
   Write-Host "Created clean deliverable archive: $OutZip"
 } finally {
   if (Test-Path $TempDir) { Remove-Item -Recurse -Force $TempDir }
