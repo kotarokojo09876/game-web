@@ -12,18 +12,13 @@ $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("erc-pack-" + [Guid]::Ne
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
 
 try {
-  $ExcludeDirs = @('node_modules', '.git', 'dist', 'coverage', 'tmp', '.playwright-report', 'test-results', 'data')
+  $ExcludePattern = '\\(node_modules|\.git|dist|coverage|tmp|\.playwright-report|test-results)\\|\\apps\\server\\data\\'
   $ExcludeFiles = @('.env', '.env.local', '*.zip', '*.log', '*.pem', '*.key')
 
-  Get-ChildItem -Path $RootDir -Recurse -Force | Where-Object {
-    $full = $_.FullName
-    $skip = $false
-    foreach ($d in $ExcludeDirs) {
-      if ($full -match ([regex]::Escape("\$d\") + '|' + [regex]::Escape("\$d$"))) {
-        $skip = $true; break
-      }
-    }
-    if (-not $skip -and -not $_.PSIsContainer) {
+  Get-ChildItem -Path $RootDir -Recurse -File -Force | Where-Object {
+    $rel = $_.FullName.Substring($RootDir.Length)
+    $skip = $rel -match $ExcludePattern
+    if (-not $skip) {
       foreach ($f in $ExcludeFiles) {
         if ($_.Name -like $f) { $skip = $true; break }
       }
@@ -32,13 +27,9 @@ try {
   } | ForEach-Object {
     $rel = $_.FullName.Substring($RootDir.Length).TrimStart('\', '/')
     $dest = Join-Path $TempDir $rel
-    if ($_.PSIsContainer) {
-      New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    } else {
-      $parent = Split-Path -Parent $dest
-      if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
-      Copy-Item -Path $_.FullName -Destination $dest -Force
-    }
+    $parent = Split-Path -Parent $dest
+    if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    Copy-Item -Path $_.FullName -Destination $dest -Force
   }
 
   [System.IO.Compression.ZipFile]::CreateFromDirectory($TempDir, $OutZip)
